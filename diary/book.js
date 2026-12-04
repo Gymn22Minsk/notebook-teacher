@@ -34,6 +34,8 @@ if (book) {
         bookmarks.querySelectorAll('button').forEach((tab, i) => {
             tab.classList.toggle('is-active', i === index);
         });
+        book.style.setProperty('--pages-left', index);
+        book.style.setProperty('--pages-right', Math.max(0, spreads.length - 1 - index));
         const title = spreads[index].dataset.title || '';
         label.textContent = mobile && leaves(spreads[index]) === 2
             ? title + (leaf === 0 ? ' · левая' : ' · правая')
@@ -56,11 +58,13 @@ if (book) {
             return;
         }
         busy = true;
+        book.classList.toggle('turn-forward', next > index);
+        book.classList.toggle('turn-back', next < index);
         spreads[index].classList.add('turning');
         setTimeout(() => {
             spreads[index].classList.remove('turning');
             apply();
-        }, 600);
+        }, 700);
     }
 
     function step(dir) {
@@ -75,6 +79,7 @@ if (book) {
         go(index + dir, dir > 0 ? 0 : 1);
     }
 
+    document.addEventListener('diary-open', (event) => go(Number(event.detail), 0));
     document.getElementById('nextSpread').addEventListener('click', () => step(1));
     document.getElementById('prevSpread').addEventListener('click', () => step(-1));
     document.addEventListener('keydown', (event) => {

@@ -26,24 +26,45 @@
     <header class="diary-top">
         <h1 class="brand">Ежедневник классного руководителя</h1>
         <div class="actions">
-            <a id="adminCard" href="admin.html" hidden>Кабинет администрации</a>
             <a href="../index.html">← На полку</a>
+            <a id="adminCard" class="pill-link" href="admin.html" hidden>Кабинет</a>
             <button type="button" id="logoutBtn">Выйти</button>
         </div>
     </header>
     <main class="diary-stage">
+        <div class="desk-glow" aria-hidden="true"></div>
         <div class="diary-book" id="diaryBook">
+            <div class="page-edge page-edge-left" aria-hidden="true"></div>
+            <div class="page-edge page-edge-right" aria-hidden="true"></div>
             <div class="diary-spine" aria-hidden="true"></div>
             <div class="spreads">
                 <section class="spread" data-title="Обложка">
                     <article class="leaf cover-leaf">
                         <h2>Ежедневник классного руководителя</h2>
+                        <p class="cover-mark">Гимназия № 22 · 2026</p>
                     </article>
                     <article class="leaf">
                         <span class="page-date"></span>
                         <h2>Здравствуйте</h2>
                         <p class="who"><strong id="userName">…</strong></p>
                         <p id="userRole" class="role"></p>
+                        <section class="welcome-block">
+                            <h3>Сегодня</h3>
+                            <p id="welcomeToday" class="meta">Загрузка…</p>
+                        </section>
+                        <section class="welcome-block">
+                            <h3>Ближайшие задачи</h3>
+                            <p id="welcomeSoon" class="meta">Загрузка…</p>
+                        </section>
+                        <section class="welcome-block">
+                            <h3>Быстрые действия</h3>
+                            <p class="welcome-actions">
+                                <button type="button" id="welcomeNote">+ Заметка</button>
+                                <button type="button" id="welcomeTask">+ Задача</button>
+                                <button type="button" id="welcomeDocs">Документы</button>
+                                <button type="button" id="welcomeAdmin" hidden>Кабинет администрации</button>
+                            </p>
+                        </section>
                     </article>
                 </section>
                 <section class="spread" data-title="Документы">

@@ -81,8 +81,12 @@ async function setupHome() {
         if (roleEl) roleEl.textContent = 'Профиль не загрузился';
     }
     fillHeader(user, profile);
-    const adminCard = document.getElementById('adminCard');
-    if (adminCard && profile && profile.role === 'admin') adminCard.hidden = false;
+    if (profile && profile.role === 'admin') {
+        const adminCard = document.getElementById('adminCard');
+        const welcomeAdmin = document.getElementById('welcomeAdmin');
+        if (adminCard) adminCard.hidden = false;
+        if (welcomeAdmin) welcomeAdmin.hidden = false;
+    }
     bindLogout();
     setupTeacherDocuments(user);
     setupPersonal(user);
@@ -602,7 +606,7 @@ function renderMyDocuments(items) {
     if (!host) return;
     host.innerHTML = '';
     if (!items.length) {
-        host.innerHTML = '<p class="meta">Назначенных документов нет.</p>';
+        host.innerHTML = '<p class="empty-whisper">Пока документов нет — налейте чай ☕</p>';
         return;
     }
     items.forEach((item) => {
@@ -881,6 +885,10 @@ function setupPersonal(user) {
             return new Date(b.updated_at || 0) - new Date(a.updated_at || 0);
         });
         noteList.innerHTML = '';
+        if (!noteState.items.length) {
+            noteList.innerHTML = '<p class="empty-whisper">Здесь будут ваши заметки — начните с новой</p>';
+            return;
+        }
         items.forEach((note) => {
             const button = document.createElement('button');
             button.type = 'button';
@@ -962,6 +970,11 @@ function setupPersonal(user) {
             return String(a.due_date || '9999').localeCompare(String(b.due_date || '9999'));
         });
         host.innerHTML = '';
+        if (!taskState.items.length) {
+            host.innerHTML = '<p class="empty-whisper">Задач нет — свободный вечер!</p>';
+            paintWelcome();
+            return;
+        }
         items.forEach((task) => {
             const row = document.createElement('div');
             row.className = 'task-item' + (task.done ? ' done' : '');
@@ -990,7 +1003,45 @@ function setupPersonal(user) {
             row.append(box, text, due);
             host.appendChild(row);
         });
+        paintWelcome();
     }
+
+    function paintWelcome() {
+        const todayHost = document.getElementById('welcomeToday');
+        const soonHost = document.getElementById('welcomeSoon');
+        if (!todayHost || !soonHost) return;
+        const today = todayIso();
+        const lines = [];
+        taskState.items.filter((task) => !task.done && task.due_date === today).forEach((task) => lines.push(task.text));
+        docMarks.filter((doc) => doc.day === today).forEach((doc) => lines.push('Документ: ' + doc.title));
+        todayHost.textContent = lines.length ? lines.join('\n') : 'На сегодня спокойно.';
+        const soon = taskState.items
+            .filter((task) => !task.done && task.due_date)
+            .slice()
+            .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+            .slice(0, 5);
+        soonHost.textContent = soon.length
+            ? soon.map((task) => task.due_date + ' · ' + task.text).join('\n')
+            : 'Ближайших сроков нет.';
+        todayHost.style.whiteSpace = 'pre-line';
+        soonHost.style.whiteSpace = 'pre-line';
+    }
+
+    function openSpread(index) {
+        document.dispatchEvent(new CustomEvent('diary-open', { detail: index }));
+    }
+    document.getElementById('welcomeNote').addEventListener('click', () => {
+        openSpread(2);
+        document.getElementById('newNoteBtn').click();
+    });
+    document.getElementById('welcomeTask').addEventListener('click', () => {
+        openSpread(3);
+        const field = document.getElementById('taskText');
+        if (field) field.focus();
+    });
+    document.getElementById('welcomeDocs').addEventListener('click', () => openSpread(1));
+    const welcomeAdmin = document.getElementById('welcomeAdmin');
+    if (welcomeAdmin) welcomeAdmin.addEventListener('click', () => { location.href = 'admin.html'; });
 
     document.getElementById('taskForm').addEventListener('submit', async (event) => {
         event.preventDefault();
