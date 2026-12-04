@@ -1,6 +1,6 @@
 // Единый клиент Supabase для всего проекта.
 // Ключи: window.SUPABASE_URL / window.SUPABASE_ANON_KEY.
-// Локально их публикует config.js, на GitHub Pages — fallback в index.html.
+// Локально их публикует config.js, на GitHub Pages — fallback в notebook.html.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
 const url = globalThis.SUPABASE_URL;

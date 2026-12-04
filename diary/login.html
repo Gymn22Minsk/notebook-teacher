@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — Ежедневник классного руководителя</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="diary.css">
+    <script src="../config.js"></script>
+    <script>
+        if (typeof SUPABASE_URL !== 'undefined') {
+            window.SUPABASE_URL = SUPABASE_URL;
+            window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
+            window.SUPABASE_BUCKET = SUPABASE_BUCKET;
+        }
+        if (!window.SUPABASE_URL) {
+            window.SUPABASE_URL = 'https://dkfqbgksffabbldafxvo.supabase.co';
+            window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrZnFiZ2tzZmZhYmJsZGFmeHZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTk3NDcsImV4cCI6MjA5NTk3NTc0N30.adFdhqfQJhRzjCAkfwolNasCmWwpBcpHiQ6mYCqsh0U';
+            window.SUPABASE_BUCKET = 'documents';
+        }
+    </script>
+</head>
+<body class="page-login">
+    <form id="loginForm">
+        <h1>Ежедневник классного руководителя</h1>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Пароль</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <p id="loginError" class="error"></p>
+        <button type="submit">Войти</button>
+    </form>
+    <script type="module" src="diary.js"></script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кабинет администрации — Ежедневник классного руководителя</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="diary.css">
+    <script src="../config.js"></script>
+    <script>
+        if (typeof SUPABASE_URL !== 'undefined') {
+            window.SUPABASE_URL = SUPABASE_URL;
+            window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
+            window.SUPABASE_BUCKET = SUPABASE_BUCKET;
+        }
+        if (!window.SUPABASE_URL) {
+            window.SUPABASE_URL = 'https://dkfqbgksffabbldafxvo.supabase.co';
+            window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrZnFiZ2tzZmZhYmJsZGFmeHZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTk3NDcsImV4cCI6MjA5NTk3NTc0N30.adFdhqfQJhRzjCAkfwolNasCmWwpBcpHiQ6mYCqsh0U';
+            window.SUPABASE_BUCKET = 'documents';
+        }
+    </script>
+</head>
+<body data-page="admin">
+    <header>
+        <h1 class="brand">Кабинет</h1>
+        <div class="who">
+            <strong id="userName">…</strong>
+            <div id="userRole" class="role"></div>
+        </div>
+        <div class="actions">
+            <a href="index.html">← К ежедневнику</a>
+            <button type="button" id="logoutBtn">Выйти</button>
+        </div>
+    </header>
+    <main>
+        <h1>Кабинет администрации</h1>
+        <form id="uploadForm" class="card">
+            <h2>Загрузить документ</h2>
+            <label for="docTitle">Название</label>
+            <input id="docTitle" name="title" required>
+            <label for="docDescription">Описание</label>
+            <textarea id="docDescription" name="description" rows="3"></textarea>
+            <label for="docCategory">Категория</label>
+            <select id="docCategory" name="category">
+                <option>Приказ</option>
+                <option>Распоряжение</option>
+                <option>План</option>
+                <option>Инструкция</option>
+                <option>Воспитательная работа</option>
+            </select>
+            <label for="docFile">Файл</label>
+            <input id="docFile" name="file" type="file" accept=".pdf,.docx,.xlsx,.pptx,image/*" required>
+            <fieldset>
+                <legend>Тип</legend>
+                <label><input type="radio" name="kind" value="info" checked> Для информации</label>
+                <label><input type="radio" name="kind" value="mandatory"> Обязательное ознакомление</label>
+            </fieldset>
+            <div id="deadlineRow" hidden>
+                <label for="docDeadline">Срок ознакомления</label>
+                <input id="docDeadline" name="deadline" type="date">
+            </div>
+            <fieldset>
+                <legend>Получатели</legend>
+                <label><input type="checkbox" id="allTeachers"> Все учителя</label>
+                <label><input type="checkbox" id="allHomeroom"> Классные руководители</label>
+                <div id="peopleList"></div>
+            </fieldset>
+            <div class="progress" hidden id="uploadProgress"><span id="uploadProgressBar"></span></div>
+            <p id="uploadError" class="error"></p>
+            <button type="submit" id="uploadBtn">Сохранить</button>
+        </form>
+        <section class="card">
+            <h2>Загруженные документы</h2>
+            <div id="docList" class="grid"></div>
+            <details class="archive">
+                <summary>Архив</summary>
+                <div id="archiveList" class="grid"></div>
+            </details>
+        </section>
+        <section class="card">
+            <h2>Пользователи</h2>
+            <p><button type="button" id="inviteBtn">Пригласить пользователя</button></p>
+            <div id="userTable"></div>
+        </section>
+        <div id="inviteModal" class="author-note" hidden>
+            <div class="card">
+                <h2>Как добавить пользователя</h2>
+                <p>Сейчас учётную запись создают в панели Supabase: Authentication → Add user. После первого входа человек появится в этой таблице, и здесь ему меняют роль. Приглашение письмом добавим позже.</p>
+                <button type="button" id="inviteClose">Закрыть</button>
+            </div>
+        </div>
+    </main>
+    <script type="module" src="diary.js"></script>
+</body>
+</html>

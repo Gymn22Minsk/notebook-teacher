@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ежедневник классного руководителя</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="diary.css">
+    <script src="../config.js"></script>
+    <script>
+        if (typeof SUPABASE_URL !== 'undefined') {
+            window.SUPABASE_URL = SUPABASE_URL;
+            window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
+            window.SUPABASE_BUCKET = SUPABASE_BUCKET;
+        }
+        if (!window.SUPABASE_URL) {
+            window.SUPABASE_URL = 'https://dkfqbgksffabbldafxvo.supabase.co';
+            window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrZnFiZ2tzZmZhYmJsZGFmeHZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTk3NDcsImV4cCI6MjA5NTk3NTc0N30.adFdhqfQJhRzjCAkfwolNasCmWwpBcpHiQ6mYCqsh0U';
+            window.SUPABASE_BUCKET = 'documents';
+        }
+    </script>
+</head>
+<body data-page="home">
+    <header class="diary-top">
+        <h1 class="brand">Ежедневник классного руководителя</h1>
+        <div class="actions">
+            <a id="adminCard" href="admin.html" hidden>Кабинет администрации</a>
+            <a href="../index.html">← На полку</a>
+            <button type="button" id="logoutBtn">Выйти</button>
+        </div>
+    </header>
+    <main class="diary-stage">
+        <div class="diary-book" id="diaryBook">
+            <div class="diary-spine" aria-hidden="true"></div>
+            <div class="spreads">
+                <section class="spread" data-title="Обложка">
+                    <article class="leaf cover-leaf">
+                        <h2>Ежедневник классного руководителя</h2>
+                    </article>
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Здравствуйте</h2>
+                        <p class="who"><strong id="userName">…</strong></p>
+                        <p id="userRole" class="role"></p>
+                    </article>
+                </section>
+                <section class="spread" data-title="Документы">
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Документы</h2>
+                        <div id="myDocs" class="grid"></div>
+                    </article>
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Просмотр</h2>
+                        <section id="docViewer" hidden>
+                            <div class="viewer-bar">
+                                <button type="button" id="viewerClose">Закрыть</button>
+                                <strong id="viewerTitle"></strong>
+                            </div>
+                            <p id="viewerHint" class="meta"></p>
+                            <div id="viewerTools" class="viewer-bar"></div>
+                            <div id="viewerBody"></div>
+                            <p id="viewerError" class="error"></p>
+                            <button type="button" id="confirmBtn" hidden>Я ознакомлен(а)</button>
+                            <p id="confirmedLabel" class="meta" hidden></p>
+                        </section>
+                        <p id="viewerPlaceholder" class="meta">Выберите документ на левой странице.</p>
+                    </article>
+                </section>
+                <section class="spread" data-title="Заметки">
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Мои заметки</h2>
+                        <input id="noteSearch" type="search" placeholder="Поиск по заметкам">
+                        <p><button type="button" id="newNoteBtn">+ Новая заметка</button> <span id="noteStatus" class="meta"></span></p>
+                        <div id="noteList"></div>
+                    </article>
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Заметка</h2>
+                        <div id="noteEditor" hidden>
+                            <input id="noteTitle" placeholder="Заголовок">
+                            <textarea id="noteBody" rows="8" placeholder="Текст"></textarea>
+                            <p>
+                                <button type="button" id="pinNoteBtn">Закрепить</button>
+                                <button type="button" id="deleteNoteBtn">Удалить</button>
+                            </p>
+                        </div>
+                    </article>
+                </section>
+                <section class="spread" data-title="Задачи">
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>На сегодня</h2>
+                        <div id="todayTasks" class="meta"></div>
+                    </article>
+                    <article class="leaf">
+                        <span class="page-date"></span>
+                        <h2>Мои задачи</h2>
+                        <form id="taskForm">
+                            <input id="taskText" placeholder="Новая задача">
+                            <input id="taskDue" type="date">
+                            <button type="submit">Добавить</button>
+                        </form>
+                        <div id="taskList"></div>
+                        <p><button type="button" id="clearDoneBtn">Очистить выполненные</button></p>
+                    </article>
+                </section>
+                <section class="spread spread-wide" data-title="Календарь">
+                    <article class="leaf leaf-wide">
+                        <span class="page-date"></span>
+                        <h2>Календарь</h2>
+                        <div class="viewer-bar">
+                            <button type="button" id="calPrev">←</button>
+                            <strong id="calTitle"></strong>
+                            <button type="button" id="calNext">→</button>
+                        </div>
+                        <div id="calGrid" class="cal-grid"></div>
+                        <div id="calDay" class="meta"></div>
+                    </article>
+                </section>
+            </div>
+            <nav class="bookmarks" id="bookmarks" aria-label="Разделы"></nav>
+        </div>
+        <div class="flip-nav">
+            <button type="button" id="prevSpread">Назад</button>
+            <span id="spreadLabel"></span>
+            <button type="button" id="nextSpread">Вперёд</button>
+        </div>
+    </main>
+    <script type="module" src="diary.js"></script>
+    <script type="module" src="book.js"></script>
+</body>
+</html>

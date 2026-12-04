@@ -757,6 +757,16 @@ body.admin-mode .scene {
     justify-content: space-between;
 }
 
+.nav-diary {
+    color: #d4af37;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 0 4px;
+}
+
 .nav-btn {
     background: rgba(255,255,255,0.06);
     border: 1px solid rgba(255,255,255,0.08);

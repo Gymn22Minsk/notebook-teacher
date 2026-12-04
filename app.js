@@ -272,6 +272,7 @@
         }
         let isAnimating = false;
         let isAdminActive = false;
+        let authorSessionIsAdmin = false;
 
         // === ХРАНИЛИЩА ИЗМЕНЕНИЙ (ВШИВАЮТСЯ ПРИ ЭКСПОРТЕ) ===
         const USER_DOCUMENTS = {};
@@ -1833,7 +1834,8 @@
                 exitAdminMode();
                 return;
             }
-            if (await currentAuthorProfile()) {
+            if (authorSessionIsAdmin || await currentAuthorProfile()) {
+                authorSessionIsAdmin = true;
                 enterAuthorMode();
                 return;
             }
@@ -1853,9 +1855,11 @@
             }
             if (!(await currentAuthorProfile())) {
                 await supabase.auth.signOut();
+                authorSessionIsAdmin = false;
                 if (err) err.textContent = 'У этой учётной записи нет роли admin.';
                 return;
             }
+            authorSessionIsAdmin = true;
             closeAuthorLogin();
             enterAuthorMode();
         }
@@ -1962,7 +1966,7 @@
             }
         }
 
-        // Экспорт блокнота в self-contained index.html с сохранением ВСЕХ файлов и текстов!
+        // Экспорт блокнота в self-contained notebook.html с сохранением ВСЕХ файлов и текстов!
         function exportNotebookHTML() {
             // Читаем все документы из базы данных IndexedDB
             getDocsFromDB().then(dbDocs => {
@@ -2039,12 +2043,12 @@
                 const blob = new Blob([serializedHTML], { type: "text/html;charset=utf-8" });
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(blob);
-                link.download = "index.html";
+                link.download = "notebook.html";
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
 
-                alert("Блокнот успешно экспортирован! Все ваши тексты, созданные папки и прикрепленные файлы вшиты внутрь страницы. Теперь вы можете отправлять этот файл index.html коллегам.");
+                alert("Блокнот успешно экспортирован! Все ваши тексты, созданные папки и прикрепленные файлы вшиты внутрь страницы. Теперь вы можете отправлять этот файл notebook.html коллегам.");
             }).catch(err => {
                 console.error(err);
                 alert("Ошибка при экспорте данных блокнота.");
@@ -2125,16 +2129,12 @@
                 localUploadedDocs[filename] = dbDocs[filename];
             });
 
-            if (await currentAuthorProfile()) {
-                isAdminActive = true;
-                setAdminChrome(true);
-            }
+            authorSessionIsAdmin = !!(await currentAuthorProfile());
 
             createSpiral();
             createPages();
             applySpread();
             loadNotes();
-            if (isAdminActive) bindEditablePageSavers();
             renderAllFilesLists();
             ensureSpreadDots();
             updateNavigationUI();
