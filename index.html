@@ -6,10 +6,6 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMTAwJSIgeTI9IjEwMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNkNGFmMzciLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM4YjY5MTQiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjE4IiBmaWxsPSIjMGYxNzJhIi8+PHJlY3QgeD0iMjIiIHk9IjEyIiB3aWR0aD0iNjAiIGhlaWdodD0iNzYiIHJ4PSI0IiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjZykiIHN0cm9rZS13aWR0aD0iNCIvPjxsaW5lIHgxPSIzOCIgeTE9IjEyIiB4Mj0iMzgiIHkyPSI4OCIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjMiLz48Y2lyY2xlIGN4PSIzMCIgY3k9IjI4IiByPSIzIiBmaWxsPSJ1cmwoI2cpIi8+PGNpcmNsZSBjeD0iMzAiIGN5PSI1MCIgcj0iMyIgZmlsbD0idXJsKCNnKSIvPjxjaXJjbGUgY3g9IjMwIiBjeT0iNzIiIHI9IjMiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDggMzQgTDc0IDM0IE00OCA1MCBMNzAgNTAgTTQ4IDY2IEw3NCA2NiIgc3Ryb2tlPSIjYzVhODgwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iMC44Ii8+PC9zdmc+">
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,800;1,500&amp;family=Montserrat:wght@300;400;500;600;700&amp;family=Caveat:wght@400;700&amp;display=swap" rel="stylesheet">
     
-    <!-- Firebase Scripts (compat версии для обычного <script>) -->
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-
     <!-- config.js только локально (файл в .gitignore; на GitHub Pages — fallback ниже) -->
     <script>
         (function () {
@@ -26,7 +22,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <link rel="stylesheet" href="styles.css?v=20260920-mobile">
+    <link rel="stylesheet" href="styles.css?v=20261204-supabase">
 </head>
 <body>
     <div class="desk-surface"></div>
@@ -239,6 +235,18 @@
     </svg>
 
     <!-- Вход в режим автора -->
+    <div id="authorLogin" class="author-login" hidden>
+        <form id="authorLoginForm" class="author-login-card">
+            <h2>Вход автора</h2>
+            <label>Email<input id="authorEmail" type="email" autocomplete="username" required></label>
+            <label>Пароль<input id="authorPassword" type="password" autocomplete="current-password" required></label>
+            <p id="authorLoginError" class="author-login-error"></p>
+            <div class="author-login-actions">
+                <button type="submit">Войти</button>
+                <button type="button" id="authorLoginCancel">Отмена</button>
+            </div>
+        </form>
+    </div>
     <button type="button" class="admin-lock" id="adminLock" title="Режим редактирования" aria-label="Режим автора">
         <svg class="lock-icon-closed" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
         <svg class="lock-icon-open" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9 0"></path></svg>
@@ -1422,23 +1430,13 @@
 
     <!-- Fallback конфигурация (переопределяется config.js, если он существует) -->
     <script>
-        if (typeof firebaseConfig === 'undefined') {
-            window.firebaseConfig = {
-                apiKey: "AIzaSyAUZ245mYLNAVxFvYpx1ZyYojj0x0myFn0",
-                authDomain: "notebook-teacher.firebaseapp.com",
-                projectId: "notebook-teacher",
-                storageBucket: "notebook-teacher.firebasestorage.app",
-                messagingSenderId: "40386690731",
-                appId: "1:40386690731:web:4fa38b4e95731eb28cc1ee",
-                measurementId: "G-HZJ91EF7XL"
-            };
-        }
-        if (typeof SUPABASE_URL === 'undefined') {
+        if (typeof window.SUPABASE_URL === 'undefined') {
             window.SUPABASE_URL = 'https://dkfqbgksffabbldafxvo.supabase.co';
             window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrZnFiZ2tzZmZhYmJsZGFmeHZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTk3NDcsImV4cCI6MjA5NTk3NTc0N30.adFdhqfQJhRzjCAkfwolNasCmWwpBcpHiQ6mYCqsh0U';
             window.SUPABASE_BUCKET = 'documents';
         }
     </script>
-    <script src="app.js?v=20260920-mobile"></script>
+    <script src="cloud.js?v=20261204-supabase"></script>
+    <script src="app.js?v=20261204-supabase"></script>
 
 </body></html>

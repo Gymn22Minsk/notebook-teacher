@@ -1,197 +1,8 @@
-        // ===== FIREBASE ИНИЦИАЛИЗАЦИЯ =====
-        // Конфигурация загружается из config.js или fallback в index.html
-        let firebaseDb = null;
+        // Облако: cloud.js (Postgres). Имя флага оставлено, чтобы загрузка файлов не менялась.
         let isFirebaseReady = false;
-        
-        if (typeof firebase !== 'undefined' && firebaseConfig && firebaseConfig.apiKey) {
-            try {
-                firebase.initializeApp(firebaseConfig);
-                firebaseDb = firebase.firestore();
-                isFirebaseReady = true;
-                console.log("✅ Firebase инициализирован!");
-            } catch (e) {
-                console.warn("⚠️ Firebase init failed:", e);
-            }
-        } else {
-            console.warn("⚠️ Firebase не настроен. Работа в офлайн-режиме.");
-        }
 
-        // ===== ФУНКЦИИ СИНХРОНИЗАЦИИ С FIREBASE =====
+        // ===== ФУНКЦИИ СИНХРОНИЗАЦИИ — в cloud.js =====
 
-        // Загрузить все файлы с Firebase
-        async function syncWithFirebase() {
-            if (!firebaseDb) {
-                console.warn('[syncWithFirebase] firebaseDb не инициализирован, пропускаем');
-                return;
-            }
-            try {
-                console.log('[syncWithFirebase] Starting sync...');
-                const snapshot = await firebaseDb.collection("documents").get();
-                let count = 0;
-                
-                snapshot.forEach(doc => {
-                    const fileObj = doc.data();
-                    // Служебный документ с текстами разделов — не файл
-                    if (isPageContentDoc(fileObj, doc.id)) {
-                        applyPageContentBundle(fileObj);
-                        return;
-                    }
-                    if (!fileObj || !fileObj.name) return;
-                    activeCustomDocuments[fileObj.name] = fileObj;
-                    
-                    // Сохраняем в IndexedDB, но не теряем base64 если он есть локально
-                    const localData = localUploadedDocs[fileObj.name];
-                    if (localData && localData.base64) {
-                        fileObj.base64 = localData.base64;
-                    }
-                    saveDocToDB(fileObj.name, fileObj);
-                    count++;
-                });
-                
-                console.log(`✅ Синхронизировано ${count} файлов с Firebase. Active keys: ${Object.keys(activeCustomDocuments).length}`);
-                isFirebaseReady = true;
-                renderAllFilesLists();
-                
-            } catch (error) {
-                console.error("⚠️ Firebase sync FAILED:", error);
-                isFirebaseReady = false;
-            }
-        }
-
-        // Слушать изменения в реальном времени
-        let firebaseRenderTimeout;
-        function listenToFirebaseChanges() {
-            if (!firebaseDb) return;
-            try {
-                firebaseDb.collection("documents").onSnapshot(snapshot => {
-                    let pagesChanged = false;
-                    snapshot.docChanges().forEach(change => {
-                        const fileObj = change.doc.data() || {};
-                        if (isPageContentDoc(fileObj, change.doc.id)) {
-                            if (change.type !== 'removed') {
-                                applyPageContentBundle(fileObj);
-                                pagesChanged = true;
-                            }
-                            return;
-                        }
-                        if (change.type === 'removed') {
-                            if (fileObj.name) {
-                                delete activeCustomDocuments[fileObj.name];
-                                delete localUploadedDocs[fileObj.name];
-                                deleteDocFromDB(fileObj.name);
-                            }
-                        } else {
-                            if (!fileObj.name) return;
-                            activeCustomDocuments[fileObj.name] = fileObj;
-                            // Сохраняем в IndexedDB, сохраняя base64
-                            const localData = localUploadedDocs[fileObj.name];
-                            if (localData && localData.base64) {
-                                fileObj.base64 = localData.base64;
-                            }
-                            saveDocToDB(fileObj.name, fileObj);
-                        }
-                    });
-                    
-                    clearTimeout(firebaseRenderTimeout);
-                    firebaseRenderTimeout = setTimeout(() => {
-                        console.log("🔄 Получены обновления из Firebase!");
-                        if (pagesChanged && !(isAdminActive && document.activeElement?.closest?.('.editable-content'))) {
-                            const savedNotes = document.getElementById("teacherNotes")?.value;
-                            createPages();
-                            applySpread();
-                            if (savedNotes !== undefined) {
-                                const el = document.getElementById("teacherNotes");
-                                if (el) el.value = savedNotes;
-                            }
-                        }
-                        renderAllFilesLists();
-                    }, 300);
-                });
-            } catch (error) {
-                console.warn("⚠️ Реал-тайм синхронизация недоступна");
-            }
-        }
-
-        // === СИНХРОНИЗАЦИЯ ПАПОК ЧЕРЕЗ FIREBASE ===
-        async function syncFoldersWithFirebase() {
-            if (!firebaseDb) return;
-            try {
-                // Сначала загружаем папки из Firebase
-                const snapshot = await firebaseDb.collection("folders").get();
-                snapshot.forEach(doc => {
-                    const folder = doc.data();
-                    if (!activeFolders.find(f => f.id === folder.id)) {
-                        activeFolders.push(folder);
-                        localFolders.push(folder);
-                    }
-                });
-                
-                // Затем сохраняем локальные папки, которых ещё нет в Firebase
-                if (isFirebaseReady) {
-                    for (const folder of localFolders) {
-                        const doc = await firebaseDb.collection("folders").doc(folder.id).get();
-                        if (!doc.exists) {
-                            await firebaseDb.collection("folders").doc(folder.id).set(folder);
-                        }
-                    }
-                }
-                
-                localStorage.setItem('local_teacher_notebook_folders', JSON.stringify(localFolders));
-                console.log(`✅ Синхронизировано ${snapshot.size} папок с Firebase, локальных: ${localFolders.length}`);
-            } catch (error) {
-                console.error("⚠️ Firebase folders sync FAILED:", error);
-            }
-        }
-
-        async function saveFolderToFirebase(folder) {
-            if (!isFirebaseReady || !firebaseDb) return;
-            try {
-                await firebaseDb.collection("folders").doc(folder.id).set(folder);
-            } catch (e) {
-                console.error("Failed to save folder to Firebase:", e);
-            }
-        }
-
-        async function deleteFolderFromFirebase(folderId) {
-            if (!isFirebaseReady || !firebaseDb) return;
-            try {
-                await firebaseDb.collection("folders").doc(folderId).delete();
-            } catch (e) {
-                console.error("Failed to delete folder from Firebase:", e);
-            }
-        }
-
-        let firebaseFolderRenderTimeout;
-        function listenToFirebaseFolderChanges() {
-            if (!firebaseDb) return;
-            try {
-                firebaseDb.collection("folders").onSnapshot(snapshot => {
-                    snapshot.docChanges().forEach(change => {
-                        const folder = change.doc.data();
-                        if (change.type === 'removed') {
-                            const idx = activeFolders.findIndex(f => f.id === folder.id);
-                            if (idx > -1) activeFolders.splice(idx, 1);
-                            localFolders = localFolders.filter(f => f.id !== folder.id);
-                        } else {
-                            if (!activeFolders.find(f => f.id === folder.id)) {
-                                activeFolders.push(folder);
-                                localFolders.push(folder);
-                            }
-                        }
-                    });
-                    localStorage.setItem('local_teacher_notebook_folders', JSON.stringify(localFolders));
-                    
-                    clearTimeout(firebaseFolderRenderTimeout);
-                    firebaseFolderRenderTimeout = setTimeout(() => {
-                        console.log("🔄 Получены обновления папок из Firebase!");
-                        syncFoldersIntoDOM();
-                        renderAllFilesLists();
-                    }, 300);
-                });
-            } catch (error) {
-                console.warn("⚠️ Реал-тайм синхронизация папок недоступна");
-            }
-        }
 
         // === СИНХРОНИЗАЦИЯ ТЕКСТОВ СТРАНИЦ (для всех пользователей) ===
         // Храним в уже разрешённой коллекции documents (те же Rules, что у файлов).
@@ -246,94 +57,6 @@
             return count;
         }
 
-        async function syncPageContentWithFirebase() {
-            if (!firebaseDb) return;
-            try {
-                const doc = await firebaseDb.collection("documents").doc(PAGE_CONTENT_DOC_ID).get();
-                let count = 0;
-                if (doc.exists) {
-                    count = applyPageContentBundle(doc.data());
-                }
-                console.log(`✅ Синхронизировано ${count} текстов страниц с Firebase (documents/${PAGE_CONTENT_DOC_ID})`);
-            } catch (error) {
-                console.error("⚠️ Синхронизация текстов страниц FAILED:", error);
-            }
-        }
-
-        async function savePageContentToFirebase(pageId, html) {
-            if (!pageId || pageId === "notes") return;
-            if (lastSavedPageHtml[pageId] === html) return;
-            // Копим изменения; пачка уходит в saveAllPageContentToFirebase
-            activeEditedPageHTML[pageId] = html;
-            localEditedPageHTML[pageId] = html;
-            return saveAllPageContentToFirebase({ [pageId]: html });
-        }
-
-        async function migratePageContentIfNeeded() {
-            if (!isFirebaseReady || !firebaseDb) return;
-            try {
-                const ref = firebaseDb.collection("documents").doc(PAGE_CONTENT_DOC_ID);
-                const snap = await ref.get();
-                if (snap.exists && snap.data().contentVersion === NOTEBOOK_CONTENT_VERSION) return;
-                const pages = {};
-                document.querySelectorAll('.editable-content[data-page-id]').forEach(el => {
-                    const id = el.dataset.pageId;
-                    if (!id || id === 'notes' || id === 'endleaf') return;
-                    pages[id] = el.innerHTML;
-                });
-                await ref.set({
-                    name: PAGE_CONTENT_DOC_ID,
-                    _kind: "page_content",
-                    sectionId: "_system",
-                    contentVersion: NOTEBOOK_CONTENT_VERSION,
-                    pages,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
-                Object.keys(pages).forEach(id => { lastSavedPageHtml[id] = pages[id]; });
-                console.log(`✅ Firestore: обновлены тексты страниц (${NOTEBOOK_CONTENT_VERSION})`);
-            } catch (e) {
-                console.warn("⚠️ Не удалось обновить тексты страниц в Firestore:", e);
-            }
-        }
-
-        async function saveAllPageContentToFirebase(pagesPatch) {
-            if (!isFirebaseReady || !firebaseDb) {
-                console.warn("⚠️ Firebase не готов — тексты страниц сохранены только локально");
-                return false;
-            }
-            if (!pagesPatch || !Object.keys(pagesPatch).length) return true;
-            try {
-                suppressPageContentListener = true;
-                const ref = firebaseDb.collection("documents").doc(PAGE_CONTENT_DOC_ID);
-                const snap = await ref.get();
-                const pages = (snap.exists && snap.data().pages && typeof snap.data().pages === "object")
-                    ? Object.assign({}, snap.data().pages)
-                    : {};
-                Object.keys(pagesPatch).forEach(pageId => {
-                    if (!pageId || pageId === "notes") return;
-                    pages[pageId] = pagesPatch[pageId];
-                    lastSavedPageHtml[pageId] = pagesPatch[pageId];
-                });
-                await ref.set({
-                    name: PAGE_CONTENT_DOC_ID,
-                    _kind: "page_content",
-                    sectionId: "_system",
-                    contentVersion: NOTEBOOK_CONTENT_VERSION,
-                    pages,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true });
-                console.log(`✅ Тексты страниц сохранены в облако (${Object.keys(pagesPatch).join(", ")})`);
-                showSaveToast("Сохранено в облако", "success");
-                return true;
-            } catch (e) {
-                console.error("Failed to save page content to Firebase:", e);
-                showSaveToast("Ошибка сохранения", "error");
-                return false;
-            } finally {
-                setTimeout(() => { suppressPageContentListener = false; }, 800);
-            }
-        }
-
         let saveToastTimer;
         function showSaveToast(message, type) {
             const el = document.getElementById("saveToast");
@@ -348,10 +71,6 @@
             saveToastTimer = setTimeout(() => el.classList.remove("visible"), 2600);
         }
 
-        // Отдельный listener не нужен: документы слушаются в listenToFirebaseChanges
-        function listenToFirebasePageContentChanges() {
-            // no-op (тексты приходят через onSnapshot коллекции documents)
-        }
 
         // Вспомогательная функция: base64 → Blob
         function base64ToBlob(base64, contentType = '') {
@@ -385,14 +104,23 @@
             return latin.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '');
         }
 
-        // Загрузить файл в Supabase Storage + метаданные в Firestore
+        function storageSettings() {
+            return {
+                url: globalThis.SUPABASE_URL,
+                key: globalThis.SUPABASE_ANON_KEY,
+                bucket: globalThis.SUPABASE_BUCKET || 'documents'
+            };
+        }
+
+        // Загрузить файл в публичный bucket documents + метаданные в notebook_files
         async function uploadFileToSupabase(fileObj) {
             if (!isFirebaseReady) {
-                console.warn("⚠️ Firebase не готов");
+                console.warn("Облако не готово");
                 return false;
             }
-            if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-                console.warn("⚠️ Supabase не настроен");
+            const storage = storageSettings();
+            if (!storage.url || !storage.key) {
+                console.warn("Supabase не настроен");
                 return false;
             }
             
@@ -402,12 +130,12 @@
                 
                 // 2. Конвертируем base64 в Blob и загружаем в Supabase
                 const blob = base64ToBlob(fileObj.base64, fileObj.fileType || 'application/octet-stream');
-                const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${encodeURIComponent(storageName)}`;
+                const uploadUrl = `${storage.url}/storage/v1/object/${storage.bucket}/${encodeURIComponent(storageName)}`;
                 
                 const response = await fetch(uploadUrl, {
                     method: 'PUT',
                     headers: {
-                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+                        'Authorization': `Bearer ${storage.key}`,
                         'Content-Type': fileObj.fileType || 'application/octet-stream'
                     },
                     body: blob
@@ -420,9 +148,9 @@
                 }
                 
                 // 3. Формируем публичный URL
-                const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${encodeURIComponent(storageName)}`;
+                const publicUrl = `${storage.url}/storage/v1/object/public/${storage.bucket}/${encodeURIComponent(storageName)}`;
                 
-                // 4. Сохраняем метаданные в Firestore (без base64!)
+                // 4. Метаданные в Postgres (без base64)
                 const docData = {
                     name: fileObj.name,           // оригинальное имя для отображения
                     storageName: storageName,     // имя в Supabase
@@ -434,7 +162,7 @@
                     order: fileObj.order ?? 0,
                     uploadedAt: new Date().toISOString()
                 };
-                await firebaseDb.collection("documents").doc(fileObj.name).set(docData);
+                await saveNotebookFileRow(docData);
                 
                 // 5. Обновляем локальные данные
                 activeCustomDocuments[fileObj.name] = docData;
@@ -449,28 +177,26 @@
             }
         }
 
-        // Удалить файл из Supabase Storage + Firestore
+        // Удалить файл из bucket documents и из notebook_files
         async function deleteFileFromSupabase(filename) {
             if (!isFirebaseReady) return false;
-            if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-                console.warn("⚠️ Supabase не настроен");
+            const storage = storageSettings();
+            if (!storage.url || !storage.key) {
+                console.warn("Supabase не настроен");
                 return false;
             }
             
             try {
-                // Определяем storageName (если файл был загружен ранее)
                 const fileObj = activeCustomDocuments[filename];
                 const storageName = fileObj && fileObj.storageName ? fileObj.storageName : safeStorageName(filename);
                 
-                // Удаляем из Supabase
-                const deleteUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${encodeURIComponent(storageName)}`;
+                const deleteUrl = `${storage.url}/storage/v1/object/${storage.bucket}/${encodeURIComponent(storageName)}`;
                 await fetch(deleteUrl, {
                     method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
+                    headers: { 'Authorization': `Bearer ${storage.key}` }
                 });
                 
-                // Удаляем метаданные из Firestore
-                await firebaseDb.collection("documents").doc(filename).delete();
+                await deleteNotebookFileRow(filename);
                 
                 console.log(`✅ "${filename}" удалён из Supabase`);
                 return true;
@@ -2065,26 +1791,73 @@
             }
         }
 
-        function toggleAdminMode() {
+        async function currentAuthorProfile() {
+            const { supabase } = await import('./supabase-client.js');
+            const { data } = await supabase.auth.getSession();
+            const user = data.session && data.session.user;
+            if (!user) return null;
+            const { data: profile, error } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
+            if (error || !profile || profile.role !== 'admin') return null;
+            return user;
+        }
+
+        function openAuthorLogin() {
+            const box = document.getElementById('authorLogin');
+            const err = document.getElementById('authorLoginError');
+            if (err) err.textContent = '';
+            if (box) box.hidden = false;
+            const email = document.getElementById('authorEmail');
+            if (email) email.focus();
+        }
+
+        function closeAuthorLogin() {
+            const box = document.getElementById('authorLogin');
+            if (box) box.hidden = true;
+        }
+
+        function enterAuthorMode() {
+            isAdminActive = true;
+            setAdminChrome(true);
+            document.querySelectorAll('.editable-content').forEach(el => {
+                el.setAttribute('contenteditable', 'true');
+            });
+            createPages();
+            applySpread();
+            renderAllFilesLists();
+            bindEditablePageSavers();
+            playFlipSound();
+        }
+
+        async function toggleAdminMode() {
             if (isAdminActive) {
                 exitAdminMode();
                 return;
             }
-            const pass = prompt("Введите пароль для активации режима автора");
-            if (pass === 'teacher22') {
-                isAdminActive = true;
-                setAdminChrome(true);
-                document.querySelectorAll('.editable-content').forEach(el => {
-                    el.setAttribute('contenteditable', 'true');
-                });
-                createPages();
-                applySpread();
-                renderAllFilesLists();
-                bindEditablePageSavers();
-                playFlipSound();
-            } else if (pass !== null) {
-                alert("Неверный пароль автора!");
+            if (await currentAuthorProfile()) {
+                enterAuthorMode();
+                return;
             }
+            openAuthorLogin();
+        }
+
+        async function submitAuthorLogin(event) {
+            event.preventDefault();
+            const email = document.getElementById('authorEmail').value.trim();
+            const password = document.getElementById('authorPassword').value;
+            const err = document.getElementById('authorLoginError');
+            const { supabase } = await import('./supabase-client.js');
+            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) {
+                if (err) err.textContent = error.message;
+                return;
+            }
+            if (!(await currentAuthorProfile())) {
+                await supabase.auth.signOut();
+                if (err) err.textContent = 'У этой учётной записи нет роли admin.';
+                return;
+            }
+            closeAuthorLogin();
+            enterAuthorMode();
         }
 
         function exitAdminMode() {
@@ -2126,6 +1899,19 @@
                     exitAdminMode();
                 });
             }
+            const loginForm = document.getElementById('authorLoginForm');
+            const cancelBtn = document.getElementById('authorLoginCancel');
+            if (loginForm && !loginForm.dataset.bound) {
+                loginForm.dataset.bound = '1';
+                loginForm.addEventListener('submit', submitAuthorLogin);
+            }
+            if (cancelBtn && !cancelBtn.dataset.bound) {
+                cancelBtn.dataset.bound = '1';
+                cancelBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeAuthorLogin();
+                });
+            }
         }
         bindAdminChromeEvents();
 
@@ -2161,11 +1947,10 @@
                     await saveDocToDB(file.name, fileObj);
 
                     // Загружаем на Firebase
-                    console.log(`[upload] ${file.name} - isFirebaseReady=${isFirebaseReady}`);
                     if (isFirebaseReady) {
                         await uploadFileToSupabase(fileObj);
                     } else {
-                        console.warn("⚠️ Firebase не готов, файл сохранён только локально");
+                        console.warn("Облако не готово, файл сохранён только локально");
                     }
 
                     loadedCount++;
@@ -2325,8 +2110,6 @@
 
         // === СТАРТ ПРИЛОЖЕНИЯ ===
         initDB().then(async () => {
-            console.log('[init] DB ready, starting Firebase sync...');
-            // Синхронизируемся с Firebase
             await syncWithFirebase();
             listenToFirebaseChanges();
             await syncFoldersWithFirebase();
@@ -2342,10 +2125,16 @@
                 localUploadedDocs[filename] = dbDocs[filename];
             });
 
+            if (await currentAuthorProfile()) {
+                isAdminActive = true;
+                setAdminChrome(true);
+            }
+
             createSpiral();
             createPages();
             applySpread();
             loadNotes();
+            if (isAdminActive) bindEditablePageSavers();
             renderAllFilesLists();
             ensureSpreadDots();
             updateNavigationUI();

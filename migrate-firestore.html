@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Миграция Firestore → Supabase</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="config.js"></script>
+    <script>
+        if (typeof SUPABASE_URL !== 'undefined') {
+            window.SUPABASE_URL = SUPABASE_URL;
+            window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
+            window.SUPABASE_BUCKET = SUPABASE_BUCKET;
+        }
+        if (typeof window.SUPABASE_URL === 'undefined') {
+            window.SUPABASE_URL = 'https://dkfqbgksffabbldafxvo.supabase.co';
+            window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRrZnFiZ2tzZmZhYmJsZGFmeHZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTk3NDcsImV4cCI6MjA5NTk3NTc0N30.adFdhqfQJhRzjCAkfwolNasCmWwpBcpHiQ6mYCqsh0U';
+            window.SUPABASE_BUCKET = 'documents';
+        }
+        if (typeof firebaseConfig === 'undefined') {
+            window.firebaseConfig = {
+                apiKey: "AIzaSyAUZ245mYLNAVxFvYpx1ZyYojj0x0myFn0",
+                authDomain: "notebook-teacher.firebaseapp.com",
+                projectId: "notebook-teacher",
+                storageBucket: "notebook-teacher.firebasestorage.app",
+                messagingSenderId: "40386690731",
+                appId: "1:40386690731:web:4fa38b4e95731eb28cc1ee"
+            };
+        }
+    </script>
+    <style>
+        body { font-family: Georgia, serif; background: #1a120e; color: #f4efe4; margin: 0; }
+        main { max-width: 720px; margin: 32px auto; padding: 0 16px 48px; }
+        h1 { font-size: 28px; color: #d4af37; }
+        p { line-height: 1.5; color: #e7dcc6; }
+        form, .panel { background: #2a211b; border: 1px solid #5c4a32; border-radius: 12px; padding: 16px; margin: 16px 0; }
+        label { display: block; margin: 10px 0 4px; font-size: 14px; }
+        input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid #8b7355; background: #140f0c; color: #fff; }
+        button { margin-top: 14px; background: #d4af37; color: #1a120e; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        #log { white-space: pre-wrap; font-family: Consolas, monospace; font-size: 13px; background: #0e0b09; border-radius: 8px; padding: 12px; min-height: 180px; }
+        .err { color: #ffb4a8; }
+        .ok { color: #b7e4c7; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Перенос метаданных Firestore → Postgres</h1>
+    <p>Временная страница. В навигацию блокнота не входит. Байты файлов не копируются: в Supabase пишутся только строки таблиц, ссылки на bucket <code>documents</code> остаются прежними. Повторный запуск делает upsert.</p>
+    <form id="loginForm">
+        <label for="email">Email администратора Supabase</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Пароль</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit" id="loginBtn">Войти</button>
+    </form>
+    <div class="panel">
+        <div id="who">Вход не выполнен. Миграция не стартует без роли admin.</div>
+        <button type="button" id="runBtn" disabled>Перенести метаданные</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+</main>
+<script type="module">
+    import { supabase } from './supabase-client.js';
+
+    const logEl = document.getElementById('log');
+    const whoEl = document.getElementById('who');
+    const runBtn = document.getElementById('runBtn');
+    const PAGE_ID = 'notebook_pages_content';
+
+    function log(message, kind) {
+        const line = document.createElement('div');
+        if (kind) line.className = kind;
+        line.textContent = message;
+        logEl.appendChild(line);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function isPageContentDoc(data, docId) {
+        if (docId === PAGE_ID) return true;
+        if (!data) return false;
+        if (data._kind === 'page_content') return true;
+        if (data.name === PAGE_ID) return true;
+        return false;
+    }
+
+    function asIso(value) {
+        if (!value) return null;
+        if (typeof value === 'string') return value;
+        if (typeof value.toDate === 'function') return value.toDate().toISOString();
+        if (value instanceof Date) return value.toISOString();
+        return null;
+    }
+
+    function asNumber(value) {
+        if (value === null || value === undefined || value === '') return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+    }
+
+    async function assertAdmin() {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+        if (!user) return null;
+        const { data, error } = await supabase.from('profiles').select('role, full_name').eq('id', user.id).single();
+        if (error) {
+            log('Не удалось прочитать profiles: ' + error.message, 'err');
+            return null;
+        }
+        if (data.role !== 'admin') {
+            whoEl.textContent = 'Вошли как ' + user.email + ', роль «' + data.role + '». Нужна роль admin.';
+            runBtn.disabled = true;
+            return null;
+        }
+        whoEl.textContent = 'Администратор: ' + user.email;
+        runBtn.disabled = false;
+        return user;
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+            log('Вход не выполнен: ' + error.message, 'err');
+            whoEl.textContent = 'Вход не выполнен.';
+            runBtn.disabled = true;
+            return;
+        }
+        log('Сессия Supabase открыта.', 'ok');
+        await assertAdmin();
+    });
+
+    async function upsertRows(table, rows, conflict) {
+        let written = 0;
+        const chunk = 100;
+        for (let i = 0; i < rows.length; i += chunk) {
+            const part = rows.slice(i, i + chunk);
+            const { error } = await supabase.from(table).upsert(part, { onConflict: conflict });
+            if (error) {
+                log(table + ': ошибка записи пачки ' + (i / chunk + 1) + ' — ' + error.message, 'err');
+            } else {
+                written += part.length;
+                log(table + ': записано ' + written + ' из ' + rows.length, 'ok');
+            }
+        }
+        return written;
+    }
+
+    runBtn.addEventListener('click', async () => {
+        const admin = await assertAdmin();
+        if (!admin) {
+            log('Миграция не запущена: нет сессии admin.', 'err');
+            return;
+        }
+        runBtn.disabled = true;
+        try {
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            const db = firebase.firestore();
+
+            log('Читаю Firestore documents…');
+            const docsSnap = await db.collection('documents').get();
+            const files = [];
+            let pageDoc = null;
+            docsSnap.forEach((doc) => {
+                const data = doc.data() || {};
+                if (isPageContentDoc(data, doc.id)) {
+                    pageDoc = data;
+                    return;
+                }
+                files.push({
+                    name: doc.id,
+                    storage_name: data.storageName || data.storage_name || null,
+                    url: data.url || null,
+                    file_type: data.type || data.fileType || null,
+                    section_id: data.sectionId || data.section_id || null,
+                    subfolder_id: data.subfolderId || data.subfolder_id || '',
+                    size: asNumber(data.size),
+                    sort_order: asNumber(data.order ?? data.sort_order) ?? 0,
+                    uploaded_at: asIso(data.uploadedAt || data.uploaded_at)
+                });
+            });
+            log('documents: прочитано ' + docsSnap.size + ', файлов к записи ' + files.length + ' (служебный документ страниц пропущен).');
+
+            log('Читаю Firestore folders…');
+            const foldersSnap = await db.collection('folders').get();
+            const folders = [];
+            foldersSnap.forEach((doc) => {
+                const data = doc.data() || {};
+                folders.push({
+                    id: data.id || doc.id,
+                    name: data.label || data.name || '',
+                    section_id: data.sectionId || data.section_id || null,
+                    sort_order: asNumber(data.order ?? data.sort_order) ?? 0
+                });
+            });
+            log('folders: прочитано ' + foldersSnap.size + '.');
+
+            if (!pageDoc) {
+                log('Читаю документ documents/' + PAGE_ID + ' отдельно…');
+                const pageSnap = await db.collection('documents').doc(PAGE_ID).get();
+                if (pageSnap.exists) pageDoc = pageSnap.data();
+            }
+
+            const filesWritten = await upsertRows('notebook_files', files, 'name');
+            const foldersWritten = await upsertRows('notebook_folders', folders, 'id');
+            log('Итог файлов: прочитано ' + files.length + ', записано ' + filesWritten + '.');
+            log('Итог папок: прочитано ' + folders.length + ', записано ' + foldersWritten + '.');
+
+            if (!pageDoc || !pageDoc.pages) {
+                log('notebook_pages_content не найден или без поля pages. Текст страниц не записан.', 'err');
+            } else {
+                const row = {
+                    id: PAGE_ID,
+                    pages: pageDoc.pages,
+                    content_version: pageDoc.contentVersion || pageDoc.content_version || null,
+                    updated_at: new Date().toISOString()
+                };
+                const { error } = await supabase.from('notebook_page_content').upsert(row, { onConflict: 'id' });
+                if (error) {
+                    log('notebook_page_content: ' + error.message, 'err');
+                } else {
+                    const count = Object.keys(pageDoc.pages).length;
+                    log('notebook_page_content: записан 1 документ, страниц в jsonb: ' + count + ', версия ' + (row.content_version || '—') + '.', 'ok');
+                }
+            }
+            log('Готово. Сверьте числа и подтвердите.', 'ok');
+        } catch (error) {
+            log('Сбой: ' + (error && error.message ? error.message : String(error)), 'err');
+        } finally {
+            runBtn.disabled = false;
+        }
+    });
+
+    assertAdmin();
+</script>
+</body>
+</html>
